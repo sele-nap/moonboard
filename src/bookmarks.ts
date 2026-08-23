@@ -1,0 +1,191 @@
+import { esc } from './utils';
+
+interface BookmarkLink {
+  name: string;
+  url: string;
+}
+interface BookmarkGroup {
+  title: string;
+  links: BookmarkLink[];
+}
+
+const DEFAULT_BOOKMARKS: BookmarkGroup[] = [
+  {
+    title: 'daily',
+    links: [
+      { name: 'YouTube', url: 'https://youtube.com' },
+      { name: 'Reddit', url: 'https://reddit.com' },
+      { name: 'Twitter', url: 'https://x.com' },
+    ],
+  },
+  {
+    title: 'dev',
+    links: [
+      { name: 'GitHub', url: 'https://github.com' },
+      { name: 'MDN', url: 'https://developer.mozilla.org' },
+      { name: 'npm', url: 'https://npmjs.com' },
+    ],
+  },
+  {
+    title: 'tools',
+    links: [
+      { name: 'Cat Ipsum', url: 'http://www.catipsum.com/' },
+      {
+        name: 'These Cats Do Not Exist',
+        url: 'https://thesecatsdonotexist.com/',
+      },
+      { name: 'HTTP Cat', url: 'https://http.cat/' },
+    ],
+  },
+];
+
+function loadBookmarks(): BookmarkGroup[] {
+  const saved = localStorage.getItem('moonboard-bookmarks');
+  if (saved) {
+    try {
+      return JSON.parse(saved);
+    } catch {
+      /* fall through */
+    }
+  }
+  return structuredClone(DEFAULT_BOOKMARKS);
+}
+
+function saveBookmarks(groups: BookmarkGroup[]) {
+  localStorage.setItem('moonboard-bookmarks', JSON.stringify(groups));
+}
+
+let bookmarks = loadBookmarks();
+let editMode = false;
+
+function renderBookmarks() {
+  const container = document.getElementById('bookmarks')!;
+
+  if (!editMode) {
+    container.innerHTML =
+      bookmarks
+        .map(
+          (group) => `
+      <div class="bookmark-group">
+        <h3>${group.title}</h3>
+        ${group.links.map((link) => `<a href="${link.url}">${link.name}</a>`).join('')}
+      </div>
+    `,
+        )
+        .join('') +
+      `<button class="bm-edit-toggle" title="Edit bookmarks">✎</button>`;
+
+    container
+      .querySelector('.bm-edit-toggle')!
+      .addEventListener('click', () => {
+        editMode = true;
+        renderBookmarks();
+      });
+    return;
+  }
+
+  container.innerHTML =
+    `<div class="bm-editor">
+      <div class="bm-groups">` +
+    bookmarks
+      .map(
+        (group, gi) => `
+        <div class="bm-edit-group" data-gi="${gi}">
+          <div class="bm-group-header">
+            <input class="bm-group-title" value="${esc(group.title)}" placeholder="Category" data-gi="${gi}" />
+            <button class="bm-del-group" data-gi="${gi}" title="Delete category">✕</button>
+          </div>
+          ${group.links
+            .map(
+              (link, li) => `
+            <div class="bm-edit-link">
+              <input class="bm-link-name" value="${esc(link.name)}" placeholder="Name" data-gi="${gi}" data-li="${li}" />
+              <input class="bm-link-url" value="${esc(link.url)}" placeholder="https://..." data-gi="${gi}" data-li="${li}" />
+              <button class="bm-del-link" data-gi="${gi}" data-li="${li}" title="Remove">✕</button>
+            </div>
+          `,
+            )
+            .join('')}
+          <button class="bm-add-link" data-gi="${gi}">+ link</button>
+        </div>
+    `,
+      )
+      .join('') +
+    `</div>
+      <div class="bm-actions">
+        <button class="bm-add-group">+ category</button>
+        <button class="bm-done">Done</button>
+      </div>
+    </div>`;
+
+  container.querySelectorAll('.bm-group-title').forEach((el) => {
+    el.addEventListener('input', (e) => {
+      const input = e.target as HTMLInputElement;
+      bookmarks[+input.dataset.gi!].title = input.value;
+      saveBookmarks(bookmarks);
+    });
+  });
+
+  container.querySelectorAll('.bm-link-name').forEach((el) => {
+    el.addEventListener('input', (e) => {
+      const input = e.target as HTMLInputElement;
+      bookmarks[+input.dataset.gi!].links[+input.dataset.li!].name =
+        input.value;
+      saveBookmarks(bookmarks);
+    });
+  });
+
+  container.querySelectorAll('.bm-link-url').forEach((el) => {
+    el.addEventListener('input', (e) => {
+      const input = e.target as HTMLInputElement;
+      bookmarks[+input.dataset.gi!].links[+input.dataset.li!].url = input.value;
+      saveBookmarks(bookmarks);
+    });
+  });
+
+  container.querySelectorAll('.bm-del-link').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      const btn = e.currentTarget as HTMLElement;
+      bookmarks[+btn.dataset.gi!].links.splice(+btn.dataset.li!, 1);
+      saveBookmarks(bookmarks);
+      renderBookmarks();
+    });
+  });
+
+  container.querySelectorAll('.bm-add-link').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      const btn = e.currentTarget as HTMLElement;
+      bookmarks[+btn.dataset.gi!].links.push({ name: '', url: '' });
+      saveBookmarks(bookmarks);
+      renderBookmarks();
+    });
+  });
+
+  container.querySelectorAll('.bm-del-group').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      const btn = e.currentTarget as HTMLElement;
+      bookmarks.splice(+btn.dataset.gi!, 1);
+      saveBookmarks(bookmarks);
+      renderBookmarks();
+    });
+  });
+
+  container.querySelector('.bm-add-group')!.addEventListener('click', () => {
+    bookmarks.push({ title: '', links: [{ name: '', url: '' }] });
+    saveBookmarks(bookmarks);
+    renderBookmarks();
+  });
+
+  container.querySelector('.bm-done')!.addEventListener('click', () => {
+    bookmarks = bookmarks.filter(
+      (g) => g.title || g.links.some((l) => l.name || l.url),
+    );
+    saveBookmarks(bookmarks);
+    editMode = false;
+    renderBookmarks();
+  });
+}
+
+export function initBookmarks() {
+  renderBookmarks();
+}

@@ -1,0 +1,38 @@
+# 🌙 moonboard
+
+A minimal browser startpage built with Vite, TypeScript, and Three.js.
+
+![Catppuccin Mocha](https://img.shields.io/badge/theme-catppuccin%20mocha-cba6f7)
+
+## Features
+
+- **Three.js background**
+- **Clock & date** - updates every 10s
+- **Weather** - auto geolocation or manual city, up to 3 locations
+- **DuckDuckGo search bar**
+- **Editable bookmarks** - categories with links, saved to localStorage
+- **Pomodoro timer** - custom duration (1-120 min), work/break modes
+- **Cat fact quotes** - from MeowFacts API with local fallback
+- **Responsive** - mobile-friendly layout
+
+## Setup
+
+```bash
+npm install
+npm run dev
+```
+
+## Build
+
+```bash
+npm run build
+```
+
+## Stack
+
+- [Vite](https://vite.dev)
+- [Three.js](https://threejs.org)
+- [Catppuccin Mocha](https://catppuccin.com)
+- [Oxanium](https://fonts.google.com/specimen/Oxanium) + [Sora](https://fonts.google.com/specimen/Sora)
+- [Open-Meteo](https://open-meteo.com) (weather, no API key)
+- [MeowFacts](https://github.com/wh-iterabb-it/meowfacts)

@@ -2,12 +2,36 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text x='50' y='50' dominant-baseline='central' text-anchor='middle' font-size='80'>🌙</text></svg>"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300&family=Sora:wght@200;300;400&display=swap"
+      rel="stylesheet"
+    />
     <title>moonboard</title>
   </head>
   <body>
-    <div id="app"></div>
+    <canvas id="bg"></canvas>
+    <div id="overlay">
+      <div id="weather-wrap"></div>
+      <div id="pomodoro"></div>
+      <div id="greeting"></div>
+      <div id="clock"></div>
+      <div id="date"></div>
+      <form id="search" action="https://duckduckgo.com/" method="get">
+        <input
+          type="text"
+          name="q"
+          placeholder="Search DuckDuckGo..."
+          autocomplete="off"
+        />
+      </form>
+      <div id="bookmarks"></div>
+      <div id="quote"></div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
