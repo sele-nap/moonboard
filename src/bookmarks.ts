@@ -1,3 +1,4 @@
+import { STORAGE_KEYS } from './constants';
 import { esc } from './utils';
 
 interface BookmarkLink {
@@ -54,7 +55,7 @@ function isValidBookmarkGroup(data: unknown): data is BookmarkGroup {
 }
 
 function loadBookmarks(): BookmarkGroup[] {
-  const saved = localStorage.getItem('moonboard-bookmarks');
+  const saved = localStorage.getItem(STORAGE_KEYS.BOOKMARKS);
   if (saved) {
     try {
       const parsed: unknown = JSON.parse(saved);
@@ -69,14 +70,15 @@ function loadBookmarks(): BookmarkGroup[] {
 }
 
 function saveBookmarks(groups: BookmarkGroup[]) {
-  localStorage.setItem('moonboard-bookmarks', JSON.stringify(groups));
+  localStorage.setItem(STORAGE_KEYS.BOOKMARKS, JSON.stringify(groups));
 }
 
 let bookmarks = loadBookmarks();
 let editMode = false;
 
 function renderBookmarks() {
-  const container = document.getElementById('bookmarks')!;
+  const container = document.getElementById('bookmarks');
+  if (!container) return;
 
   if (!editMode) {
     container.innerHTML =
@@ -92,12 +94,13 @@ function renderBookmarks() {
         .join('') +
       `<button class="bm-edit-toggle" title="Edit bookmarks" aria-label="Edit bookmarks">✎</button>`;
 
-    container
-      .querySelector('.bm-edit-toggle')!
-      .addEventListener('click', () => {
+    const editBtn = container.querySelector('.bm-edit-toggle');
+    if (editBtn) {
+      editBtn.addEventListener('click', () => {
         editMode = true;
         renderBookmarks();
       });
+    }
     return;
   }
 
@@ -138,7 +141,8 @@ function renderBookmarks() {
   container.querySelectorAll('.bm-group-title').forEach((el) => {
     el.addEventListener('input', (e) => {
       const input = e.target as HTMLInputElement;
-      bookmarks[+input.dataset.gi!].title = input.value;
+      const gi = Number(input.dataset.gi);
+      bookmarks[gi].title = input.value;
       saveBookmarks(bookmarks);
     });
   });
@@ -146,8 +150,9 @@ function renderBookmarks() {
   container.querySelectorAll('.bm-link-name').forEach((el) => {
     el.addEventListener('input', (e) => {
       const input = e.target as HTMLInputElement;
-      bookmarks[+input.dataset.gi!].links[+input.dataset.li!].name =
-        input.value;
+      const gi = Number(input.dataset.gi);
+      const li = Number(input.dataset.li);
+      bookmarks[gi].links[li].name = input.value;
       saveBookmarks(bookmarks);
     });
   });
@@ -155,7 +160,9 @@ function renderBookmarks() {
   container.querySelectorAll('.bm-link-url').forEach((el) => {
     el.addEventListener('input', (e) => {
       const input = e.target as HTMLInputElement;
-      bookmarks[+input.dataset.gi!].links[+input.dataset.li!].url = input.value;
+      const gi = Number(input.dataset.gi);
+      const li = Number(input.dataset.li);
+      bookmarks[gi].links[li].url = input.value;
       saveBookmarks(bookmarks);
     });
   });
@@ -163,7 +170,9 @@ function renderBookmarks() {
   container.querySelectorAll('.bm-del-link').forEach((el) => {
     el.addEventListener('click', (e) => {
       const btn = e.currentTarget as HTMLElement;
-      bookmarks[+btn.dataset.gi!].links.splice(+btn.dataset.li!, 1);
+      const gi = Number(btn.dataset.gi);
+      const li = Number(btn.dataset.li);
+      bookmarks[gi].links.splice(li, 1);
       saveBookmarks(bookmarks);
       renderBookmarks();
     });
@@ -172,7 +181,8 @@ function renderBookmarks() {
   container.querySelectorAll('.bm-add-link').forEach((el) => {
     el.addEventListener('click', (e) => {
       const btn = e.currentTarget as HTMLElement;
-      bookmarks[+btn.dataset.gi!].links.push({ name: '', url: '' });
+      const gi = Number(btn.dataset.gi);
+      bookmarks[gi].links.push({ name: '', url: '' });
       saveBookmarks(bookmarks);
       renderBookmarks();
     });
@@ -181,26 +191,33 @@ function renderBookmarks() {
   container.querySelectorAll('.bm-del-group').forEach((el) => {
     el.addEventListener('click', (e) => {
       const btn = e.currentTarget as HTMLElement;
-      bookmarks.splice(+btn.dataset.gi!, 1);
+      const gi = Number(btn.dataset.gi);
+      bookmarks.splice(gi, 1);
       saveBookmarks(bookmarks);
       renderBookmarks();
     });
   });
 
-  container.querySelector('.bm-add-group')!.addEventListener('click', () => {
-    bookmarks.push({ title: '', links: [{ name: '', url: '' }] });
-    saveBookmarks(bookmarks);
-    renderBookmarks();
-  });
+  const addGroupBtn = container.querySelector('.bm-add-group');
+  if (addGroupBtn) {
+    addGroupBtn.addEventListener('click', () => {
+      bookmarks.push({ title: '', links: [{ name: '', url: '' }] });
+      saveBookmarks(bookmarks);
+      renderBookmarks();
+    });
+  }
 
-  container.querySelector('.bm-done')!.addEventListener('click', () => {
-    bookmarks = bookmarks.filter(
-      (g) => g.title || g.links.some((l) => l.name || l.url),
-    );
-    saveBookmarks(bookmarks);
-    editMode = false;
-    renderBookmarks();
-  });
+  const doneBtn = container.querySelector('.bm-done');
+  if (doneBtn) {
+    doneBtn.addEventListener('click', () => {
+      bookmarks = bookmarks.filter(
+        (g) => g.title || g.links.some((l) => l.name || l.url),
+      );
+      saveBookmarks(bookmarks);
+      editMode = false;
+      renderBookmarks();
+    });
+  }
 }
 
 export function initBookmarks() {

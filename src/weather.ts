@@ -1,3 +1,4 @@
+import { STORAGE_KEYS } from './constants';
 import { esc } from './utils';
 
 const weatherCodes: Record<number, { icon: string; desc: string }> = {
@@ -38,7 +39,7 @@ function isValidWeatherLocation(data: unknown): data is WeatherLocation {
 }
 
 function loadWeatherLocations(): WeatherLocation[] {
-  const saved = localStorage.getItem('moonboard-weather');
+  const saved = localStorage.getItem(STORAGE_KEYS.WEATHER);
   if (saved) {
     try {
       const parsed: unknown = JSON.parse(saved);
@@ -53,7 +54,7 @@ function loadWeatherLocations(): WeatherLocation[] {
 }
 
 function saveWeatherLocations(locs: WeatherLocation[]) {
-  localStorage.setItem('moonboard-weather', JSON.stringify(locs));
+  localStorage.setItem(STORAGE_KEYS.WEATHER, JSON.stringify(locs));
 }
 
 let weatherLocations = loadWeatherLocations();
@@ -114,11 +115,11 @@ async function fetchWeatherForLocation(loc: WeatherLocation): Promise<string> {
       lon = coords.lon;
       city = await getCityName(lat, lon);
     } else {
-      const coords = await geocodeCity(loc.name!);
+      const coords = await geocodeCity(loc.name ?? '');
       if (!coords) return '';
       lat = coords.lat;
       lon = coords.lon;
-      city = loc.name!;
+      city = loc.name ?? '';
     }
 
     const weatherRes = await fetch(
@@ -141,8 +142,8 @@ async function fetchWeatherForLocation(loc: WeatherLocation): Promise<string> {
 }
 
 async function fetchWeather() {
-  const wrap = document.getElementById('weather-wrap')!;
-  if (weatherEditMode) return;
+  const wrap = document.getElementById('weather-wrap');
+  if (!wrap || weatherEditMode) return;
 
   const results = await Promise.all(
     weatherLocations.map(fetchWeatherForLocation),
@@ -151,14 +152,18 @@ async function fetchWeather() {
 
   wrap.innerHTML = `<div id="weather">${html}<button class="weather-edit-btn" title="Edit locations" aria-label="Edit weather locations">✎</button></div>`;
 
-  wrap.querySelector('.weather-edit-btn')!.addEventListener('click', () => {
-    weatherEditMode = true;
-    renderWeatherEditor();
-  });
+  const editBtn = wrap.querySelector('.weather-edit-btn');
+  if (editBtn) {
+    editBtn.addEventListener('click', () => {
+      weatherEditMode = true;
+      renderWeatherEditor();
+    });
+  }
 }
 
 function renderWeatherEditor() {
-  const wrap = document.getElementById('weather-wrap')!;
+  const wrap = document.getElementById('weather-wrap');
+  if (!wrap) return;
 
   wrap.innerHTML = `<div id="weather" class="weather-editing">
     <div class="weather-editor">
@@ -170,7 +175,7 @@ function renderWeatherEditor() {
             <option value="auto" ${loc.type === 'auto' ? 'selected' : ''}>Geolocation</option>
             <option value="city" ${loc.type === 'city' ? 'selected' : ''}>City</option>
           </select>
-          ${loc.type === 'city' ? `<input class="weather-city-input" value="${esc(loc.name || '')}" placeholder="City name" data-i="${i}" />` : ''}
+          ${loc.type === 'city' ? `<input class="weather-city-input" value="${esc(loc.name ?? '')}" placeholder="City name" data-i="${i}" />` : ''}
           ${weatherLocations.length > 1 ? `<button class="weather-del" data-i="${i}" title="Remove" aria-label="Remove location">✕</button>` : ''}
         </div>
       `,
@@ -186,7 +191,7 @@ function renderWeatherEditor() {
   wrap.querySelectorAll('.weather-type').forEach((el) => {
     el.addEventListener('change', (e) => {
       const sel = e.target as HTMLSelectElement;
-      const i = +sel.dataset.i!;
+      const i = Number(sel.dataset.i);
       if (sel.value === 'auto') {
         weatherLocations[i] = { type: 'auto' };
       } else {
@@ -200,7 +205,8 @@ function renderWeatherEditor() {
   wrap.querySelectorAll('.weather-city-input').forEach((el) => {
     el.addEventListener('input', (e) => {
       const input = e.target as HTMLInputElement;
-      weatherLocations[+input.dataset.i!].name = input.value;
+      const i = Number(input.dataset.i);
+      weatherLocations[i].name = input.value;
       saveWeatherLocations(weatherLocations);
     });
   });
@@ -208,7 +214,8 @@ function renderWeatherEditor() {
   wrap.querySelectorAll('.weather-del').forEach((el) => {
     el.addEventListener('click', (e) => {
       const btn = e.currentTarget as HTMLElement;
-      weatherLocations.splice(+btn.dataset.i!, 1);
+      const i = Number(btn.dataset.i);
+      weatherLocations.splice(i, 1);
       saveWeatherLocations(weatherLocations);
       renderWeatherEditor();
     });
@@ -223,15 +230,18 @@ function renderWeatherEditor() {
     });
   }
 
-  wrap.querySelector('.weather-done')!.addEventListener('click', () => {
-    weatherLocations = weatherLocations.filter(
-      (l) => l.type === 'auto' || (l.name && l.name.trim()),
-    );
-    if (weatherLocations.length === 0) weatherLocations = [{ type: 'auto' }];
-    saveWeatherLocations(weatherLocations);
-    weatherEditMode = false;
-    fetchWeather();
-  });
+  const doneBtn = wrap.querySelector('.weather-done');
+  if (doneBtn) {
+    doneBtn.addEventListener('click', () => {
+      weatherLocations = weatherLocations.filter(
+        (l) => l.type === 'auto' || (l.name && l.name.trim()),
+      );
+      if (weatherLocations.length === 0) weatherLocations = [{ type: 'auto' }];
+      saveWeatherLocations(weatherLocations);
+      weatherEditMode = false;
+      fetchWeather();
+    });
+  }
 }
 
 export function initWeather() {

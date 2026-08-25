@@ -1,4 +1,36 @@
-let pomoMinutes = 25;
+import { STORAGE_KEYS } from './constants';
+
+interface PomoSettings {
+  minutes: number;
+}
+
+function loadPomoSettings(): PomoSettings {
+  const saved = localStorage.getItem(STORAGE_KEYS.POMODORO);
+  if (saved) {
+    try {
+      const parsed: unknown = JSON.parse(saved);
+      if (
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        typeof (parsed as Record<string, unknown>).minutes === 'number'
+      ) {
+        const minutes = (parsed as PomoSettings).minutes;
+        if (minutes > 0 && minutes <= 120) {
+          return { minutes };
+        }
+      }
+    } catch {
+      /* fall through */
+    }
+  }
+  return { minutes: 25 };
+}
+
+function savePomoSettings(settings: PomoSettings) {
+  localStorage.setItem(STORAGE_KEYS.POMODORO, JSON.stringify(settings));
+}
+
+let pomoMinutes = loadPomoSettings().minutes;
 let pomoSeconds = pomoMinutes * 60;
 let pomoRunning = false;
 let pomoInterval: ReturnType<typeof setInterval> | null = null;
@@ -73,6 +105,7 @@ function renderPomodoro() {
         if (val > 0 && val <= 120) {
           pomoMinutes = val;
           pomoSeconds = pomoMinutes * 60;
+          savePomoSettings({ minutes: pomoMinutes });
         }
       });
     }
@@ -123,7 +156,7 @@ function togglePomo() {
         const nextMode = pomoMode === 'work' ? 'break' : 'work';
         notifyPomodoroEnd(nextMode);
         pomoMode = nextMode;
-        pomoMinutes = pomoMode === 'work' ? 25 : 5;
+        pomoMinutes = pomoMode === 'work' ? loadPomoSettings().minutes : 5;
         pomoSeconds = pomoMinutes * 60;
         timeDisplay = null;
       }
@@ -136,6 +169,7 @@ function resetPomo() {
   if (pomoInterval) clearInterval(pomoInterval);
   pomoRunning = false;
   pomoMode = 'work';
+  pomoMinutes = loadPomoSettings().minutes;
   pomoSeconds = pomoMinutes * 60;
   timeDisplay = null;
   renderPomodoro();
