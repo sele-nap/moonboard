@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 
-const canvas = document.getElementById('bg') as HTMLCanvasElement;
+const canvas = document.getElementById('bg') as HTMLCanvasElement | null;
+if (!canvas) throw new Error('Canvas element #bg not found');
+
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: false,
@@ -17,7 +19,6 @@ const camera = new THREE.PerspectiveCamera(
   200,
 );
 camera.position.z = 50;
-
 
 const STAR_COUNT = 400;
 const starPositions = new Float32Array(STAR_COUNT * 3);
@@ -67,8 +68,8 @@ const starMaterial = new THREE.ShaderMaterial({
   `,
 });
 
-scene.add(new THREE.Points(starGeometry, starMaterial));
-
+const starPoints = new THREE.Points(starGeometry, starMaterial);
+scene.add(starPoints);
 
 const RING_COUNT = 300;
 const ringPositions = new Float32Array(RING_COUNT * 3);
@@ -132,7 +133,6 @@ ringPoints.position.y = 5;
 ringPoints.position.z = -10;
 scene.add(ringPoints);
 
-
 const haloGeometry = new THREE.PlaneGeometry(25, 25);
 const haloMaterial = new THREE.ShaderMaterial({
   transparent: true,
@@ -163,26 +163,28 @@ halo.position.y = 4;
 halo.position.z = -20;
 scene.add(halo);
 
-
 const mouse = { x: 0, y: 0 };
 const smoothMouse = { x: 0, y: 0 };
 
-document.addEventListener('mousemove', (e) => {
+function onMouseMove(e: MouseEvent) {
   mouse.x = (e.clientX / window.innerWidth - 0.5) * 2;
   mouse.y = -(e.clientY / window.innerHeight - 0.5) * 2;
-});
+}
 
-window.addEventListener('resize', () => {
+function onResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-});
+}
 
+document.addEventListener('mousemove', onMouseMove);
+window.addEventListener('resize', onResize);
 
 const clock = new THREE.Clock();
+let animationId: number;
 
 function animate() {
-  requestAnimationFrame(animate);
+  animationId = requestAnimationFrame(animate);
 
   const elapsed = clock.getElapsedTime();
 
@@ -208,6 +210,26 @@ function animate() {
   renderer.render(scene, camera);
 }
 
+function cleanup() {
+  cancelAnimationFrame(animationId);
+  document.removeEventListener('mousemove', onMouseMove);
+  window.removeEventListener('resize', onResize);
+
+  starGeometry.dispose();
+  starMaterial.dispose();
+  ringGeometry.dispose();
+  ringMaterial.dispose();
+  haloGeometry.dispose();
+  haloMaterial.dispose();
+
+  scene.remove(starPoints);
+  scene.remove(ringPoints);
+  scene.remove(halo);
+
+  renderer.dispose();
+}
+
 export function initScene() {
   animate();
+  return cleanup;
 }

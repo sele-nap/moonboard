@@ -10,55 +10,126 @@ function formatPomo(s: number): string {
   return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
 }
 
+function playNotificationSound() {
+  const audioCtx = new AudioContext();
+  const oscillator = audioCtx.createOscillator();
+  const gainNode = audioCtx.createGain();
+
+  oscillator.connect(gainNode);
+  gainNode.connect(audioCtx.destination);
+
+  oscillator.frequency.value = 800;
+  oscillator.type = 'sine';
+  gainNode.gain.value = 0.3;
+
+  oscillator.start();
+  gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+  oscillator.stop(audioCtx.currentTime + 0.5);
+}
+
+function flashNotification() {
+  const container = document.getElementById('pomodoro');
+  if (!container) return;
+  container.classList.add('pomo-flash');
+  setTimeout(() => container.classList.remove('pomo-flash'), 2000);
+}
+
+function notifyPomodoroEnd(nextMode: 'work' | 'break') {
+  playNotificationSound();
+  flashNotification();
+
+  if ('Notification' in window && Notification.permission === 'granted') {
+    const message =
+      nextMode === 'break' ? 'Time for a break!' : 'Break over, back to work!';
+    new Notification('Pomodoro', { body: message, icon: '🍅' });
+  }
+}
+
+function requestNotificationPermission() {
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission();
+  }
+}
+
+let timeDisplay: HTMLElement | null = null;
+
 function renderPomodoro() {
-  const container = document.getElementById('pomodoro')!;
+  const container = document.getElementById('pomodoro');
+  if (!container) return;
+
   const label = pomoMode === 'work' ? '🍅' : '☕';
 
   if (!pomoRunning && pomoSeconds === pomoMinutes * 60) {
     container.innerHTML = `
       <span>${label}</span>
-      <input id="pomo-input" type="number" min="1" max="120" value="${pomoMinutes}" />
+      <input id="pomo-input" type="number" min="1" max="120" value="${pomoMinutes}" aria-label="Pomodoro duration in minutes" />
       <span class="pomo-label">min</span>
       <button id="pomo-toggle">Start</button>
     `;
-    document.getElementById('pomo-input')!.addEventListener('change', (e) => {
-      const val = parseInt((e.target as HTMLInputElement).value);
-      if (val > 0 && val <= 120) {
-        pomoMinutes = val;
-        pomoSeconds = pomoMinutes * 60;
-      }
-    });
+    const input = document.getElementById('pomo-input');
+    if (input) {
+      input.addEventListener('change', (e) => {
+        const val = parseInt((e.target as HTMLInputElement).value);
+        if (val > 0 && val <= 120) {
+          pomoMinutes = val;
+          pomoSeconds = pomoMinutes * 60;
+        }
+      });
+    }
+    timeDisplay = null;
   } else {
-    container.innerHTML = `
-      <span>${label}</span>
-      <span class="pomo-time">${formatPomo(pomoSeconds)}</span>
-      <button id="pomo-toggle">${pomoRunning ? 'Pause' : 'Resume'}</button>
-      <button id="pomo-reset">Reset</button>
-    `;
-    document.getElementById('pomo-reset')!.addEventListener('click', resetPomo);
+    if (!timeDisplay) {
+      container.innerHTML = `
+        <span>${label}</span>
+        <span class="pomo-time" id="pomo-time-display">${formatPomo(pomoSeconds)}</span>
+        <button id="pomo-toggle">${pomoRunning ? 'Pause' : 'Resume'}</button>
+        <button id="pomo-reset" aria-label="Reset pomodoro timer">Reset</button>
+      `;
+      timeDisplay = document.getElementById('pomo-time-display');
+      const resetBtn = document.getElementById('pomo-reset');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', resetPomo);
+      }
+    } else {
+      timeDisplay.textContent = formatPomo(pomoSeconds);
+      const toggleBtn = document.getElementById('pomo-toggle');
+      if (toggleBtn) {
+        toggleBtn.textContent = pomoRunning ? 'Pause' : 'Resume';
+      }
+    }
   }
-  document.getElementById('pomo-toggle')!.addEventListener('click', togglePomo);
+
+  const toggleBtn = document.getElementById('pomo-toggle');
+  if (toggleBtn && !toggleBtn.dataset.bound) {
+    toggleBtn.addEventListener('click', togglePomo);
+    toggleBtn.dataset.bound = 'true';
+  }
 }
 
 function togglePomo() {
   if (pomoRunning) {
     if (pomoInterval) clearInterval(pomoInterval);
     pomoRunning = false;
+    renderPomodoro();
   } else {
+    requestNotificationPermission();
     pomoRunning = true;
+    renderPomodoro();
     pomoInterval = setInterval(() => {
       pomoSeconds--;
       if (pomoSeconds <= 0) {
         if (pomoInterval) clearInterval(pomoInterval);
         pomoRunning = false;
-        pomoMode = pomoMode === 'work' ? 'break' : 'work';
+        const nextMode = pomoMode === 'work' ? 'break' : 'work';
+        notifyPomodoroEnd(nextMode);
+        pomoMode = nextMode;
         pomoMinutes = pomoMode === 'work' ? 25 : 5;
         pomoSeconds = pomoMinutes * 60;
+        timeDisplay = null;
       }
       renderPomodoro();
     }, 1000);
   }
-  renderPomodoro();
 }
 
 function resetPomo() {
@@ -66,6 +137,7 @@ function resetPomo() {
   pomoRunning = false;
   pomoMode = 'work';
   pomoSeconds = pomoMinutes * 60;
+  timeDisplay = null;
   renderPomodoro();
 }
 

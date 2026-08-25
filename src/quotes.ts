@@ -22,13 +22,27 @@ const quotes = [
 ];
 
 export async function initQuotes() {
-  const container = document.getElementById('quote')!;
+  const container = document.getElementById('quote');
+  if (!container) return;
+
   try {
-    const res = await fetch('https://meowfacts.herokuapp.com/');
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+    const res = await fetch('https://meowfacts.herokuapp.com/', {
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
     const data = await res.json();
-    container.textContent = `${data.data[0]}`;
+    if (data?.data?.[0]) {
+      container.textContent = data.data[0];
+      return;
+    }
   } catch {
-    const dayIndex = Math.floor(Date.now() / 86400000) % quotes.length;
-    container.textContent = quotes[dayIndex];
+    /* fallback to local quotes */
   }
+
+  const dayIndex = Math.floor(Date.now() / 86400000) % quotes.length;
+  container.textContent = quotes[dayIndex];
 }

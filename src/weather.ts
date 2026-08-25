@@ -29,11 +29,22 @@ interface WeatherLocation {
   name?: string;
 }
 
+function isValidWeatherLocation(data: unknown): data is WeatherLocation {
+  if (typeof data !== 'object' || data === null) return false;
+  const obj = data as Record<string, unknown>;
+  if (obj.type !== 'auto' && obj.type !== 'city') return false;
+  if (obj.type === 'city' && typeof obj.name !== 'string') return false;
+  return true;
+}
+
 function loadWeatherLocations(): WeatherLocation[] {
   const saved = localStorage.getItem('moonboard-weather');
   if (saved) {
     try {
-      return JSON.parse(saved);
+      const parsed: unknown = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.every(isValidWeatherLocation)) {
+        return parsed;
+      }
     } catch {
       /* fall through */
     }
@@ -121,8 +132,8 @@ async function fetchWeatherForLocation(loc: WeatherLocation): Promise<string> {
     return `<div class="weather-item">
       <span class="weather-icon">${w.icon}</span>
       <span class="weather-temp">${temp}°</span>
-      <span class="weather-desc">${w.desc}</span>
-      <span class="weather-location">· ${city}</span>
+      <span class="weather-desc">${esc(w.desc)}</span>
+      <span class="weather-location">· ${esc(city)}</span>
     </div>`;
   } catch {
     return '';
@@ -138,7 +149,7 @@ async function fetchWeather() {
   );
   const html = results.filter(Boolean).join('');
 
-  wrap.innerHTML = `<div id="weather">${html}<button class="weather-edit-btn" title="Edit locations">✎</button></div>`;
+  wrap.innerHTML = `<div id="weather">${html}<button class="weather-edit-btn" title="Edit locations" aria-label="Edit weather locations">✎</button></div>`;
 
   wrap.querySelector('.weather-edit-btn')!.addEventListener('click', () => {
     weatherEditMode = true;
@@ -160,7 +171,7 @@ function renderWeatherEditor() {
             <option value="city" ${loc.type === 'city' ? 'selected' : ''}>City</option>
           </select>
           ${loc.type === 'city' ? `<input class="weather-city-input" value="${esc(loc.name || '')}" placeholder="City name" data-i="${i}" />` : ''}
-          ${weatherLocations.length > 1 ? `<button class="weather-del" data-i="${i}" title="Remove">✕</button>` : ''}
+          ${weatherLocations.length > 1 ? `<button class="weather-del" data-i="${i}" title="Remove" aria-label="Remove location">✕</button>` : ''}
         </div>
       `,
         )

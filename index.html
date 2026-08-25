@@ -14,19 +14,25 @@
     <title>moonboard</title>
   </head>
   <body>
-    <canvas id="bg"></canvas>
+    <canvas id="bg" aria-hidden="true"></canvas>
     <div id="overlay">
       <div id="weather-wrap"></div>
       <div id="pomodoro"></div>
       <div id="greeting"></div>
       <div id="clock"></div>
       <div id="date"></div>
-      <form id="search" action="https://duckduckgo.com/" method="get">
+      <form
+        id="search"
+        action="https://duckduckgo.com/"
+        method="get"
+        role="search"
+      >
         <input
           type="text"
           name="q"
           placeholder="Search DuckDuckGo..."
           autocomplete="off"
+          aria-label="Search DuckDuckGo"
         />
       </form>
       <div id="bookmarks"></div>

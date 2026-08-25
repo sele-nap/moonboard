@@ -39,11 +39,28 @@ const DEFAULT_BOOKMARKS: BookmarkGroup[] = [
   },
 ];
 
+function isValidBookmarkGroup(data: unknown): data is BookmarkGroup {
+  if (typeof data !== 'object' || data === null) return false;
+  const obj = data as Record<string, unknown>;
+  if (typeof obj.title !== 'string') return false;
+  if (!Array.isArray(obj.links)) return false;
+  return obj.links.every(
+    (link: unknown) =>
+      typeof link === 'object' &&
+      link !== null &&
+      typeof (link as Record<string, unknown>).name === 'string' &&
+      typeof (link as Record<string, unknown>).url === 'string',
+  );
+}
+
 function loadBookmarks(): BookmarkGroup[] {
   const saved = localStorage.getItem('moonboard-bookmarks');
   if (saved) {
     try {
-      return JSON.parse(saved);
+      const parsed: unknown = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.every(isValidBookmarkGroup)) {
+        return parsed;
+      }
     } catch {
       /* fall through */
     }
@@ -67,13 +84,13 @@ function renderBookmarks() {
         .map(
           (group) => `
       <div class="bookmark-group">
-        <h3>${group.title}</h3>
-        ${group.links.map((link) => `<a href="${link.url}">${link.name}</a>`).join('')}
+        <h3>${esc(group.title)}</h3>
+        ${group.links.map((link) => `<a href="${esc(link.url)}">${esc(link.name)}</a>`).join('')}
       </div>
     `,
         )
         .join('') +
-      `<button class="bm-edit-toggle" title="Edit bookmarks">✎</button>`;
+      `<button class="bm-edit-toggle" title="Edit bookmarks" aria-label="Edit bookmarks">✎</button>`;
 
     container
       .querySelector('.bm-edit-toggle')!
@@ -93,7 +110,7 @@ function renderBookmarks() {
         <div class="bm-edit-group" data-gi="${gi}">
           <div class="bm-group-header">
             <input class="bm-group-title" value="${esc(group.title)}" placeholder="Category" data-gi="${gi}" />
-            <button class="bm-del-group" data-gi="${gi}" title="Delete category">✕</button>
+            <button class="bm-del-group" data-gi="${gi}" title="Delete category" aria-label="Delete category">✕</button>
           </div>
           ${group.links
             .map(
@@ -101,7 +118,7 @@ function renderBookmarks() {
             <div class="bm-edit-link">
               <input class="bm-link-name" value="${esc(link.name)}" placeholder="Name" data-gi="${gi}" data-li="${li}" />
               <input class="bm-link-url" value="${esc(link.url)}" placeholder="https://..." data-gi="${gi}" data-li="${li}" />
-              <button class="bm-del-link" data-gi="${gi}" data-li="${li}" title="Remove">✕</button>
+              <button class="bm-del-link" data-gi="${gi}" data-li="${li}" title="Remove" aria-label="Remove link">✕</button>
             </div>
           `,
             )

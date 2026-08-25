@@ -6,11 +6,21 @@ function getGreeting(): string {
   return 'Good evening 🌙';
 }
 
+function updateGreeting() {
+  const greetingEl = document.getElementById('greeting');
+  if (greetingEl) {
+    greetingEl.textContent = getGreeting();
+  }
+}
+
 function updateClock() {
   const now = new Date();
   const h = String(now.getHours()).padStart(2, '0');
   const m = String(now.getMinutes()).padStart(2, '0');
-  document.getElementById('clock')!.textContent = `${h}:${m}`;
+  const clockEl = document.getElementById('clock');
+  if (clockEl) {
+    clockEl.textContent = `${h}:${m}`;
+  }
 }
 
 function updateDate() {
@@ -20,12 +30,30 @@ function updateDate() {
     month: 'short',
     day: 'numeric',
   });
-  document.getElementById('date')!.textContent = formatted;
+  const dateEl = document.getElementById('date');
+  if (dateEl) {
+    dateEl.textContent = formatted;
+  }
+}
+
+function scheduleNextMinuteUpdate() {
+  const now = new Date();
+  const msUntilNextMinute =
+    (60 - now.getSeconds()) * 1000 - now.getMilliseconds();
+
+  setTimeout(() => {
+    updateClock();
+    updateGreeting();
+    setInterval(() => {
+      updateClock();
+      updateGreeting();
+    }, 60_000);
+  }, msUntilNextMinute);
 }
 
 export function initClock() {
-  document.getElementById('greeting')!.textContent = getGreeting();
+  updateGreeting();
   updateClock();
   updateDate();
-  setInterval(updateClock, 10_000);
+  scheduleNextMinuteUpdate();
 }
