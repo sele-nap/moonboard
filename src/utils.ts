@@ -5,3 +5,14 @@ export function esc(s: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 }
+
+// Only `scheme://`, mailto: and tel: links are kept as is. Anything else gets a
+// protocol, which also neutralises `javascript:` URLs.
+export function normalizeUrl(raw: string): string {
+  const url = raw.trim();
+  if (!url) return '';
+  const hasScheme = /^([a-z][a-z\d+.-]*:\/\/|mailto:|tel:)/i.test(url);
+  if (hasScheme && !/^javascript:/i.test(url)) return url;
+  const isLocal = /^(localhost|127\.0\.0\.1)(?=[:/]|$)/i.test(url);
+  return `${isLocal ? 'http' : 'https'}://${url}`;
+}

@@ -7,11 +7,11 @@ A minimal browser startpage built with Vite, TypeScript, and Three.js.
 ## Features
 
 - **Three.js background**
-- **Clock & date** - updates every 10s
+- **Clock & date** - updates every minute
 - **Weather** - auto geolocation or manual city, up to 3 locations
 - **DuckDuckGo search bar**
 - **Editable bookmarks** - categories with links, saved to localStorage
-- **Pomodoro timer** - custom duration (1-120 min), work/break modes
+- **Pomodoro timer** - custom duration (1-120 min), work/break modes, with a moon that fills as you focus
 - **Cat fact quotes** - from MeowFacts API with local fallback
 - **Responsive** - mobile-friendly layout
 
@@ -33,6 +33,6 @@ npm run build
 - [Vite](https://vite.dev)
 - [Three.js](https://threejs.org)
 - [Catppuccin Mocha](https://catppuccin.com)
-- [Oxanium](https://fonts.google.com/specimen/Oxanium) + [Sora](https://fonts.google.com/specimen/Sora)
+- [Outfit](https://fonts.google.com/specimen/Outfit)
 - [Open-Meteo](https://open-meteo.com) (weather, no API key)
 - [MeowFacts](https://github.com/wh-iterabb-it/meowfacts)

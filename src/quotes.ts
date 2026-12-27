@@ -21,28 +21,22 @@ const quotes = [
   'I speak fluent sarcasm and semicolons.',
 ];
 
+async function fetchCatFact(): Promise<string | undefined> {
+  try {
+    const res = await fetch('https://meowfacts.herokuapp.com/', {
+      signal: AbortSignal.timeout(5000),
+    });
+    const { data } = await res.json();
+    return data?.[0];
+  } catch {
+    return undefined;
+  }
+}
+
 export async function initQuotes() {
   const container = document.getElementById('quote');
   if (!container) return;
 
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-    const res = await fetch('https://meowfacts.herokuapp.com/', {
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    const data = await res.json();
-    if (data?.data?.[0]) {
-      container.textContent = data.data[0];
-      return;
-    }
-  } catch {
-    /* fallback to local quotes */
-  }
-
-  const dayIndex = Math.floor(Date.now() / 86400000) % quotes.length;
-  container.textContent = quotes[dayIndex];
+  const dayIndex = Math.floor(Date.now() / 86_400_000) % quotes.length;
+  container.textContent = (await fetchCatFact()) || quotes[dayIndex];
 }

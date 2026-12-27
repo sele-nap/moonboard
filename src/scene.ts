@@ -20,6 +20,8 @@ const camera = new THREE.PerspectiveCamera(
 );
 camera.position.z = 50;
 
+const uTime = { value: 0 };
+
 const STAR_COUNT = 400;
 const starPositions = new Float32Array(STAR_COUNT * 3);
 const starSizes = new Float32Array(STAR_COUNT);
@@ -41,7 +43,7 @@ starGeometry.setAttribute('size', new THREE.BufferAttribute(starSizes, 1));
 const starMaterial = new THREE.ShaderMaterial({
   transparent: true,
   depthWrite: false,
-  uniforms: { uTime: { value: 0 } },
+  uniforms: { uTime },
   vertexShader: `
     attribute float size;
     uniform float uTime;
@@ -79,14 +81,9 @@ const ringRadii = new Float32Array(RING_COUNT);
 const ringSpeeds = new Float32Array(RING_COUNT);
 
 for (let i = 0; i < RING_COUNT; i++) {
-  const angle = Math.random() * Math.PI * 2;
-  const radius = 12 + Math.random() * 4;
-  ringAngles[i] = angle;
-  ringRadii[i] = radius;
+  ringAngles[i] = Math.random() * Math.PI * 2;
+  ringRadii[i] = 12 + Math.random() * 4;
   ringSpeeds[i] = 0.15 + Math.random() * 0.1;
-  ringPositions[i * 3] = Math.cos(angle) * radius;
-  ringPositions[i * 3 + 1] = Math.sin(angle) * radius;
-  ringPositions[i * 3 + 2] = (Math.random() - 0.5) * 2;
   ringSizes[i] = Math.random() * 3 + 1;
 }
 
@@ -100,23 +97,18 @@ ringGeometry.setAttribute('size', new THREE.BufferAttribute(ringSizes, 1));
 const ringMaterial = new THREE.ShaderMaterial({
   transparent: true,
   depthWrite: false,
-  uniforms: { uTime: { value: 0 } },
   vertexShader: `
     attribute float size;
-    uniform float uTime;
     varying float vAlpha;
-    varying float vSize;
     void main() {
       vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
       gl_PointSize = size * (30.0 / -mvPosition.z);
       gl_Position = projectionMatrix * mvPosition;
-      vSize = size;
       vAlpha = smoothstep(0.0, 1.0, size / 4.0) * 0.8;
     }
   `,
   fragmentShader: `
     varying float vAlpha;
-    varying float vSize;
     void main() {
       float d = length(gl_PointCoord - vec2(0.5));
       if (d > 0.5) discard;
@@ -137,7 +129,7 @@ const haloGeometry = new THREE.PlaneGeometry(25, 25);
 const haloMaterial = new THREE.ShaderMaterial({
   transparent: true,
   depthWrite: false,
-  uniforms: { uTime: { value: 0 } },
+  uniforms: { uTime },
   vertexShader: `
     varying vec2 vUv;
     void main() {
@@ -163,10 +155,13 @@ halo.position.y = 4;
 halo.position.z = -20;
 scene.add(halo);
 
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 const mouse = { x: 0, y: 0 };
 const smoothMouse = { x: 0, y: 0 };
 
 function onMouseMove(e: MouseEvent) {
+  if (reducedMotion.matches) return;
   mouse.x = (e.clientX / window.innerWidth - 0.5) * 2;
   mouse.y = -(e.clientY / window.innerHeight - 0.5) * 2;
 }
@@ -175,30 +170,36 @@ function onResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (reducedMotion.matches) animate();
+}
+
+function onMotionPreferenceChange() {
+  cancelAnimationFrame(animationId);
+  animate();
 }
 
 document.addEventListener('mousemove', onMouseMove);
 window.addEventListener('resize', onResize);
+reducedMotion.addEventListener('change', onMotionPreferenceChange);
 
-const clock = new THREE.Clock();
+const timer = new THREE.Timer();
 let animationId: number;
 
-function animate() {
-  animationId = requestAnimationFrame(animate);
+function animate(timestamp?: number) {
+  // With reduced motion, draw a single still frame instead of looping.
+  if (!reducedMotion.matches) animationId = requestAnimationFrame(animate);
 
-  const elapsed = clock.getElapsedTime();
+  timer.update(timestamp);
+  const elapsed = timer.getElapsed();
 
-  starMaterial.uniforms.uTime.value = elapsed;
-  ringMaterial.uniforms.uTime.value = elapsed;
-  haloMaterial.uniforms.uTime.value = elapsed;
+  uTime.value = elapsed;
 
-  const ringPos = ringGeometry.attributes.position.array as Float32Array;
   for (let i = 0; i < RING_COUNT; i++) {
     const angle = ringAngles[i] + elapsed * ringSpeeds[i];
     const radius = ringRadii[i] + Math.sin(elapsed * 0.5 + i) * 0.3;
-    ringPos[i * 3] = Math.cos(angle) * radius;
-    ringPos[i * 3 + 1] = Math.sin(angle) * radius;
-    ringPos[i * 3 + 2] = Math.sin(angle * 2 + elapsed * 0.3) * 1.5;
+    ringPositions[i * 3] = Math.cos(angle) * radius;
+    ringPositions[i * 3 + 1] = Math.sin(angle) * radius;
+    ringPositions[i * 3 + 2] = Math.sin(angle * 2 + elapsed * 0.3) * 1.5;
   }
   ringGeometry.attributes.position.needsUpdate = true;
 
@@ -210,26 +211,6 @@ function animate() {
   renderer.render(scene, camera);
 }
 
-function cleanup() {
-  cancelAnimationFrame(animationId);
-  document.removeEventListener('mousemove', onMouseMove);
-  window.removeEventListener('resize', onResize);
-
-  starGeometry.dispose();
-  starMaterial.dispose();
-  ringGeometry.dispose();
-  ringMaterial.dispose();
-  haloGeometry.dispose();
-  haloMaterial.dispose();
-
-  scene.remove(starPoints);
-  scene.remove(ringPoints);
-  scene.remove(halo);
-
-  renderer.dispose();
-}
-
 export function initScene() {
   animate();
-  return cleanup;
 }

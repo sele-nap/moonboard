@@ -1,5 +1,5 @@
-import { STORAGE_KEYS } from './constants';
-import { esc } from './utils';
+import { isRecord, load, save, STORAGE_KEYS } from './storage';
+import { esc, normalizeUrl } from './utils';
 
 interface BookmarkLink {
   name: string;
@@ -40,186 +40,135 @@ const DEFAULT_BOOKMARKS: BookmarkGroup[] = [
   },
 ];
 
-function isValidBookmarkGroup(data: unknown): data is BookmarkGroup {
-  if (typeof data !== 'object' || data === null) return false;
-  const obj = data as Record<string, unknown>;
-  if (typeof obj.title !== 'string') return false;
-  if (!Array.isArray(obj.links)) return false;
-  return obj.links.every(
-    (link: unknown) =>
-      typeof link === 'object' &&
-      link !== null &&
-      typeof (link as Record<string, unknown>).name === 'string' &&
-      typeof (link as Record<string, unknown>).url === 'string',
+function isBookmarkLink(data: unknown): data is BookmarkLink {
+  return (
+    isRecord(data) &&
+    typeof data.name === 'string' &&
+    typeof data.url === 'string'
   );
 }
 
-function loadBookmarks(): BookmarkGroup[] {
-  const saved = localStorage.getItem(STORAGE_KEYS.BOOKMARKS);
-  if (saved) {
-    try {
-      const parsed: unknown = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.every(isValidBookmarkGroup)) {
-        return parsed;
-      }
-    } catch {
-      /* fall through */
-    }
-  }
-  return structuredClone(DEFAULT_BOOKMARKS);
+function isBookmarkGroup(data: unknown): data is BookmarkGroup {
+  return (
+    isRecord(data) &&
+    typeof data.title === 'string' &&
+    Array.isArray(data.links) &&
+    data.links.every(isBookmarkLink)
+  );
 }
 
-function saveBookmarks(groups: BookmarkGroup[]) {
-  localStorage.setItem(STORAGE_KEYS.BOOKMARKS, JSON.stringify(groups));
+function isBookmarkGroups(data: unknown): data is BookmarkGroup[] {
+  return Array.isArray(data) && data.every(isBookmarkGroup);
 }
 
-let bookmarks = loadBookmarks();
+let bookmarks = load(
+  STORAGE_KEYS.BOOKMARKS,
+  isBookmarkGroups,
+  DEFAULT_BOOKMARKS,
+);
 let editMode = false;
 
-function renderBookmarks() {
-  const container = document.getElementById('bookmarks');
-  if (!container) return;
-
-  if (!editMode) {
-    container.innerHTML =
-      bookmarks
-        .map(
-          (group) => `
+function viewTemplate(): string {
+  const groups = bookmarks.map(
+    ({ title, links }) => `
       <div class="bookmark-group">
-        <h3>${esc(group.title)}</h3>
-        ${group.links.map((link) => `<a href="${esc(link.url)}">${esc(link.name)}</a>`).join('')}
-      </div>
-    `,
-        )
-        .join('') +
-      `<button class="bm-edit-toggle" title="Edit bookmarks" aria-label="Edit bookmarks">✎</button>`;
+        <h3>${esc(title)}</h3>
+        ${links.map(({ name, url }) => `<a href="${esc(normalizeUrl(url))}">${esc(name)}</a>`).join('')}
+      </div>`,
+  );
+  return `${groups.join('')}
+    <button class="edit-btn" data-action="edit" title="Edit bookmarks" aria-label="Edit bookmarks">✎</button>`;
+}
 
-    const editBtn = container.querySelector('.bm-edit-toggle');
-    if (editBtn) {
-      editBtn.addEventListener('click', () => {
-        editMode = true;
-        renderBookmarks();
-      });
-    }
-    return;
-  }
+function editorLinkTemplate(link: BookmarkLink, gi: number, li: number) {
+  return `
+    <div class="bm-edit-link">
+      <input class="field bm-link-name" value="${esc(link.name)}" placeholder="Name" data-field="name" data-gi="${gi}" data-li="${li}" />
+      <input class="field bm-link-url" value="${esc(link.url)}" placeholder="https://..." data-field="url" data-gi="${gi}" data-li="${li}" />
+      <button class="del-btn" data-action="delete-link" data-gi="${gi}" data-li="${li}" title="Remove" aria-label="Remove link">✕</button>
+    </div>`;
+}
 
-  container.innerHTML =
-    `<div class="bm-editor">
-      <div class="bm-groups">` +
-    bookmarks
-      .map(
-        (group, gi) => `
-        <div class="bm-edit-group" data-gi="${gi}">
-          <div class="bm-group-header">
-            <input class="bm-group-title" value="${esc(group.title)}" placeholder="Category" data-gi="${gi}" />
-            <button class="bm-del-group" data-gi="${gi}" title="Delete category" aria-label="Delete category">✕</button>
-          </div>
-          ${group.links
-            .map(
-              (link, li) => `
-            <div class="bm-edit-link">
-              <input class="bm-link-name" value="${esc(link.name)}" placeholder="Name" data-gi="${gi}" data-li="${li}" />
-              <input class="bm-link-url" value="${esc(link.url)}" placeholder="https://..." data-gi="${gi}" data-li="${li}" />
-              <button class="bm-del-link" data-gi="${gi}" data-li="${li}" title="Remove" aria-label="Remove link">✕</button>
-            </div>
-          `,
-            )
-            .join('')}
-          <button class="bm-add-link" data-gi="${gi}">+ link</button>
+function editorTemplate(): string {
+  const groups = bookmarks.map(
+    ({ title, links }, gi) => `
+      <div class="bm-edit-group">
+        <div class="bm-group-header">
+          <input class="bm-group-title" value="${esc(title)}" placeholder="Category" data-field="title" data-gi="${gi}" />
+          <button class="del-btn" data-action="delete-group" data-gi="${gi}" title="Delete category" aria-label="Delete category">✕</button>
         </div>
-    `,
-      )
-      .join('') +
-    `</div>
+        ${links.map((link, li) => editorLinkTemplate(link, gi, li)).join('')}
+        <button class="text-btn bm-add-link" data-action="add-link" data-gi="${gi}">+ link</button>
+      </div>`,
+  );
+  return `
+    <div class="bm-editor">
+      <div class="bm-groups">${groups.join('')}</div>
       <div class="bm-actions">
-        <button class="bm-add-group">+ category</button>
-        <button class="bm-done">Done</button>
+        <button class="text-btn" data-action="add-group">+ category</button>
+        <button class="text-btn done-btn" data-action="done">Done</button>
       </div>
     </div>`;
+}
 
-  container.querySelectorAll('.bm-group-title').forEach((el) => {
-    el.addEventListener('input', (e) => {
-      const input = e.target as HTMLInputElement;
-      const gi = Number(input.dataset.gi);
-      bookmarks[gi].title = input.value;
-      saveBookmarks(bookmarks);
-    });
-  });
+function render(container: HTMLElement) {
+  container.innerHTML = editMode ? editorTemplate() : viewTemplate();
+}
 
-  container.querySelectorAll('.bm-link-name').forEach((el) => {
-    el.addEventListener('input', (e) => {
-      const input = e.target as HTMLInputElement;
-      const gi = Number(input.dataset.gi);
-      const li = Number(input.dataset.li);
-      bookmarks[gi].links[li].name = input.value;
-      saveBookmarks(bookmarks);
-    });
-  });
-
-  container.querySelectorAll('.bm-link-url').forEach((el) => {
-    el.addEventListener('input', (e) => {
-      const input = e.target as HTMLInputElement;
-      const gi = Number(input.dataset.gi);
-      const li = Number(input.dataset.li);
-      bookmarks[gi].links[li].url = input.value;
-      saveBookmarks(bookmarks);
-    });
-  });
-
-  container.querySelectorAll('.bm-del-link').forEach((el) => {
-    el.addEventListener('click', (e) => {
-      const btn = e.currentTarget as HTMLElement;
-      const gi = Number(btn.dataset.gi);
-      const li = Number(btn.dataset.li);
-      bookmarks[gi].links.splice(li, 1);
-      saveBookmarks(bookmarks);
-      renderBookmarks();
-    });
-  });
-
-  container.querySelectorAll('.bm-add-link').forEach((el) => {
-    el.addEventListener('click', (e) => {
-      const btn = e.currentTarget as HTMLElement;
-      const gi = Number(btn.dataset.gi);
+function runAction(action: string | undefined, gi: number, li: number) {
+  switch (action) {
+    case 'edit':
+      editMode = true;
+      break;
+    case 'add-link':
       bookmarks[gi].links.push({ name: '', url: '' });
-      saveBookmarks(bookmarks);
-      renderBookmarks();
-    });
-  });
-
-  container.querySelectorAll('.bm-del-group').forEach((el) => {
-    el.addEventListener('click', (e) => {
-      const btn = e.currentTarget as HTMLElement;
-      const gi = Number(btn.dataset.gi);
-      bookmarks.splice(gi, 1);
-      saveBookmarks(bookmarks);
-      renderBookmarks();
-    });
-  });
-
-  const addGroupBtn = container.querySelector('.bm-add-group');
-  if (addGroupBtn) {
-    addGroupBtn.addEventListener('click', () => {
+      break;
+    case 'delete-link':
+      bookmarks[gi].links.splice(li, 1);
+      break;
+    case 'add-group':
       bookmarks.push({ title: '', links: [{ name: '', url: '' }] });
-      saveBookmarks(bookmarks);
-      renderBookmarks();
-    });
-  }
-
-  const doneBtn = container.querySelector('.bm-done');
-  if (doneBtn) {
-    doneBtn.addEventListener('click', () => {
+      break;
+    case 'delete-group':
+      bookmarks.splice(gi, 1);
+      break;
+    case 'done':
       bookmarks = bookmarks.filter(
-        (g) => g.title || g.links.some((l) => l.name || l.url),
+        ({ title, links }) =>
+          title || links.some(({ name, url }) => name || url),
       );
-      saveBookmarks(bookmarks);
       editMode = false;
-      renderBookmarks();
-    });
+      break;
+  }
+}
+
+function updateField({ dataset, value }: HTMLInputElement) {
+  const group = bookmarks[Number(dataset.gi)];
+  if (dataset.field === 'title') {
+    group.title = value;
+  } else {
+    group.links[Number(dataset.li)][dataset.field as keyof BookmarkLink] =
+      value;
   }
 }
 
 export function initBookmarks() {
-  renderBookmarks();
+  const container = document.getElementById('bookmarks');
+  if (!container) return;
+
+  container.addEventListener('click', (e) => {
+    const button = (e.target as Element).closest('button');
+    if (!button) return;
+    const { action, gi, li } = button.dataset;
+    runAction(action, Number(gi), Number(li));
+    if (action !== 'edit') save(STORAGE_KEYS.BOOKMARKS, bookmarks);
+    render(container);
+  });
+
+  container.addEventListener('input', (e) => {
+    updateField(e.target as HTMLInputElement);
+    save(STORAGE_KEYS.BOOKMARKS, bookmarks);
+  });
+
+  render(container);
 }

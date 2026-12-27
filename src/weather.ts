@@ -1,4 +1,4 @@
-import { STORAGE_KEYS } from './constants';
+import { isRecord, load, save, STORAGE_KEYS } from './storage';
 import { esc } from './utils';
 
 const weatherCodes: Record<number, { icon: string; desc: string }> = {
@@ -25,115 +25,101 @@ const weatherCodes: Record<number, { icon: string; desc: string }> = {
   99: { icon: '⛈️', desc: 'Heavy hail' },
 };
 
+const REFRESH_INTERVAL_MS = 30 * 60_000;
+const MAX_LOCATIONS = 3;
+
 interface WeatherLocation {
   type: 'auto' | 'city';
   name?: string;
 }
 
-function isValidWeatherLocation(data: unknown): data is WeatherLocation {
-  if (typeof data !== 'object' || data === null) return false;
-  const obj = data as Record<string, unknown>;
-  if (obj.type !== 'auto' && obj.type !== 'city') return false;
-  if (obj.type === 'city' && typeof obj.name !== 'string') return false;
-  return true;
+interface Coords {
+  lat: number;
+  lon: number;
 }
 
-function loadWeatherLocations(): WeatherLocation[] {
-  const saved = localStorage.getItem(STORAGE_KEYS.WEATHER);
-  if (saved) {
-    try {
-      const parsed: unknown = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.every(isValidWeatherLocation)) {
-        return parsed;
-      }
-    } catch {
-      /* fall through */
-    }
-  }
-  return [{ type: 'auto' }];
+function isWeatherLocation(data: unknown): data is WeatherLocation {
+  return (
+    isRecord(data) &&
+    (data.type === 'auto' ||
+      (data.type === 'city' && typeof data.name === 'string'))
+  );
 }
 
-function saveWeatherLocations(locs: WeatherLocation[]) {
-  localStorage.setItem(STORAGE_KEYS.WEATHER, JSON.stringify(locs));
+function isWeatherLocations(data: unknown): data is WeatherLocation[] {
+  return Array.isArray(data) && data.every(isWeatherLocation);
 }
 
-let weatherLocations = loadWeatherLocations();
-let weatherEditMode = false;
+let locations = load(STORAGE_KEYS.WEATHER, isWeatherLocations, [
+  { type: 'auto' },
+]);
+let editMode = false;
+let latestFetchId = 0;
+const lastResults = new Map<string, string>();
+const cityCoords = new Map<string, Coords>();
 
-async function getAutoLocation(): Promise<{ lat: number; lon: number }> {
+async function fetchJson(url: string) {
+  const res = await fetch(url);
+  return res.json();
+}
+
+async function getAutoCoords(): Promise<Coords> {
   try {
-    const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
-      navigator.geolocation.getCurrentPosition(resolve, reject, {
-        timeout: 5000,
-      }),
+    const { coords } = await new Promise<GeolocationPosition>(
+      (resolve, reject) =>
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          timeout: 5000,
+        }),
     );
-    return { lat: pos.coords.latitude, lon: pos.coords.longitude };
+    return { lat: coords.latitude, lon: coords.longitude };
   } catch {
-    const res = await fetch('https://ipapi.co/json/');
-    const data = await res.json();
+    const data = await fetchJson('https://ipapi.co/json/');
     return { lat: data.latitude, lon: data.longitude };
   }
 }
 
-async function geocodeCity(
-  name: string,
-): Promise<{ lat: number; lon: number } | null> {
-  try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(name)}&format=json&limit=1`,
-    );
-    const results = await res.json();
-    if (results.length > 0)
-      return { lat: +results[0].lat, lon: +results[0].lon };
-  } catch {
-    /* fall through */
-  }
-  return null;
+async function getCityCoords(name: string): Promise<Coords> {
+  const cached = cityCoords.get(name);
+  if (cached) return cached;
+
+  const [result] = await fetchJson(
+    `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(name)}&format=json&limit=1`,
+  );
+  const coords = { lat: Number(result.lat), lon: Number(result.lon) };
+  cityCoords.set(name, coords);
+  return coords;
 }
 
-async function getCityName(lat: number, lon: number): Promise<string> {
+async function getCityName({ lat, lon }: Coords): Promise<string> {
   try {
-    const res = await fetch(
+    const { address } = await fetchJson(
       `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=10`,
     );
-    const data = await res.json();
-    return (
-      data.address?.city || data.address?.town || data.address?.village || ''
-    );
+    return address?.city || address?.town || address?.village || '';
   } catch {
     return '';
   }
 }
 
-async function fetchWeatherForLocation(loc: WeatherLocation): Promise<string> {
+async function fetchLocation({ type, name = '' }: WeatherLocation) {
   try {
-    let lat: number, lon: number, city: string;
-
-    if (loc.type === 'auto') {
-      const coords = await getAutoLocation();
-      lat = coords.lat;
-      lon = coords.lon;
-      city = await getCityName(lat, lon);
-    } else {
-      const coords = await geocodeCity(loc.name ?? '');
-      if (!coords) return '';
-      lat = coords.lat;
-      lon = coords.lon;
-      city = loc.name ?? '';
-    }
-
-    const weatherRes = await fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&timezone=auto`,
-    );
-    const data = await weatherRes.json();
-    const temp = Math.round(data.current.temperature_2m);
-    const code = data.current.weather_code;
-    const w = weatherCodes[code] ?? { icon: '🌡️', desc: 'Unknown' };
+    const isAuto = type === 'auto';
+    const coords = await (isAuto ? getAutoCoords() : getCityCoords(name));
+    const [city, { current }] = await Promise.all([
+      isAuto ? getCityName(coords) : name,
+      fetchJson(
+        `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&current=temperature_2m,weather_code&timezone=auto`,
+      ),
+    ]);
+    const { icon, desc } = weatherCodes[current.weather_code] ?? {
+      icon: '🌡️',
+      desc: 'Unknown',
+    };
 
     return `<div class="weather-item">
-      <span class="weather-icon">${w.icon}</span>
-      <span class="weather-temp">${temp}°</span>
-      <span class="weather-desc">${esc(w.desc)}</span>
+      <span class="weather-icon">${icon}</span>
+      <span class="weather-temp">${Math.round(current.temperature_2m)}°</span>
+      <span class="weather-desc">${desc}</span>
       <span class="weather-location">· ${esc(city)}</span>
     </div>`;
   } catch {
@@ -141,109 +127,101 @@ async function fetchWeatherForLocation(loc: WeatherLocation): Promise<string> {
   }
 }
 
-async function fetchWeather() {
-  const wrap = document.getElementById('weather-wrap');
-  if (!wrap || weatherEditMode) return;
+async function refresh(wrap: HTMLElement) {
+  if (editMode) return;
 
+  const fetchId = ++latestFetchId;
   const results = await Promise.all(
-    weatherLocations.map(fetchWeatherForLocation),
+    locations.map(async (location) => {
+      const key = `${location.type}:${location.name ?? ''}`;
+      const result = await fetchLocation(location);
+      if (result) lastResults.set(key, result);
+      // A failed refresh keeps the last known weather on screen.
+      return result || lastResults.get(key) || '';
+    }),
   );
-  const html = results.filter(Boolean).join('');
+  // The editor was opened, or a newer fetch started, while we were waiting.
+  if (editMode || fetchId !== latestFetchId) return;
 
-  wrap.innerHTML = `<div id="weather">${html}<button class="weather-edit-btn" title="Edit locations" aria-label="Edit weather locations">✎</button></div>`;
-
-  const editBtn = wrap.querySelector('.weather-edit-btn');
-  if (editBtn) {
-    editBtn.addEventListener('click', () => {
-      weatherEditMode = true;
-      renderWeatherEditor();
-    });
-  }
+  wrap.innerHTML = `<div id="weather">${results.join('')}<button class="edit-btn" data-action="edit" title="Edit locations" aria-label="Edit weather locations">✎</button></div>`;
 }
 
-function renderWeatherEditor() {
-  const wrap = document.getElementById('weather-wrap');
-  if (!wrap) return;
+function editorRowTemplate({ type, name = '' }: WeatherLocation, i: number) {
+  const isCity = type === 'city';
+  return `
+    <div class="weather-loc-row">
+      <select class="field weather-type" data-i="${i}">
+        <option value="auto" ${isCity ? '' : 'selected'}>Geolocation</option>
+        <option value="city" ${isCity ? 'selected' : ''}>City</option>
+      </select>
+      ${isCity ? `<input class="field weather-city-input" value="${esc(name)}" placeholder="City name" data-i="${i}" />` : ''}
+      ${locations.length > 1 ? `<button class="del-btn" data-action="delete" data-i="${i}" title="Remove" aria-label="Remove location">✕</button>` : ''}
+    </div>`;
+}
 
-  wrap.innerHTML = `<div id="weather" class="weather-editing">
-    <div class="weather-editor">
-      ${weatherLocations
-        .map(
-          (loc, i) => `
-        <div class="weather-loc-row">
-          <select class="weather-type" data-i="${i}">
-            <option value="auto" ${loc.type === 'auto' ? 'selected' : ''}>Geolocation</option>
-            <option value="city" ${loc.type === 'city' ? 'selected' : ''}>City</option>
-          </select>
-          ${loc.type === 'city' ? `<input class="weather-city-input" value="${esc(loc.name ?? '')}" placeholder="City name" data-i="${i}" />` : ''}
-          ${weatherLocations.length > 1 ? `<button class="weather-del" data-i="${i}" title="Remove" aria-label="Remove location">✕</button>` : ''}
+function renderEditor(wrap: HTMLElement) {
+  wrap.innerHTML = `
+    <div id="weather">
+      <div class="weather-editor">
+        ${locations.map(editorRowTemplate).join('')}
+        <div class="weather-editor-actions">
+          ${locations.length < MAX_LOCATIONS ? '<button class="text-btn" data-action="add">+ location</button>' : ''}
+          <button class="text-btn done-btn" data-action="done">Done</button>
         </div>
-      `,
-        )
-        .join('')}
-      <div class="weather-editor-actions">
-        ${weatherLocations.length < 3 ? `<button class="weather-add">+ location</button>` : ''}
-        <button class="weather-done">Done</button>
       </div>
-    </div>
-  </div>`;
+    </div>`;
+}
 
-  wrap.querySelectorAll('.weather-type').forEach((el) => {
-    el.addEventListener('change', (e) => {
-      const sel = e.target as HTMLSelectElement;
-      const i = Number(sel.dataset.i);
-      if (sel.value === 'auto') {
-        weatherLocations[i] = { type: 'auto' };
-      } else {
-        weatherLocations[i] = { type: 'city', name: '' };
-      }
-      saveWeatherLocations(weatherLocations);
-      renderWeatherEditor();
-    });
-  });
-
-  wrap.querySelectorAll('.weather-city-input').forEach((el) => {
-    el.addEventListener('input', (e) => {
-      const input = e.target as HTMLInputElement;
-      const i = Number(input.dataset.i);
-      weatherLocations[i].name = input.value;
-      saveWeatherLocations(weatherLocations);
-    });
-  });
-
-  wrap.querySelectorAll('.weather-del').forEach((el) => {
-    el.addEventListener('click', (e) => {
-      const btn = e.currentTarget as HTMLElement;
-      const i = Number(btn.dataset.i);
-      weatherLocations.splice(i, 1);
-      saveWeatherLocations(weatherLocations);
-      renderWeatherEditor();
-    });
-  });
-
-  const addBtn = wrap.querySelector('.weather-add');
-  if (addBtn) {
-    addBtn.addEventListener('click', () => {
-      weatherLocations.push({ type: 'city', name: '' });
-      saveWeatherLocations(weatherLocations);
-      renderWeatherEditor();
-    });
-  }
-
-  const doneBtn = wrap.querySelector('.weather-done');
-  if (doneBtn) {
-    doneBtn.addEventListener('click', () => {
-      weatherLocations = weatherLocations.filter(
-        (l) => l.type === 'auto' || (l.name && l.name.trim()),
+function runAction(action: string | undefined, i: number) {
+  switch (action) {
+    case 'edit':
+      editMode = true;
+      break;
+    case 'add':
+      locations.push({ type: 'city', name: '' });
+      break;
+    case 'delete':
+      locations.splice(i, 1);
+      break;
+    case 'done':
+      locations = locations.filter(
+        ({ type, name }) => type === 'auto' || name?.trim(),
       );
-      if (weatherLocations.length === 0) weatherLocations = [{ type: 'auto' }];
-      saveWeatherLocations(weatherLocations);
-      weatherEditMode = false;
-      fetchWeather();
-    });
+      if (locations.length === 0) locations = [{ type: 'auto' }];
+      editMode = false;
+      break;
   }
 }
 
 export function initWeather() {
-  fetchWeather();
+  const wrap = document.getElementById('weather-wrap');
+  if (!wrap) return;
+
+  wrap.addEventListener('click', (e) => {
+    const button = (e.target as Element).closest('button');
+    if (!button) return;
+    const { action, i } = button.dataset;
+    runAction(action, Number(i));
+    if (action !== 'edit') save(STORAGE_KEYS.WEATHER, locations);
+    if (editMode) renderEditor(wrap);
+    else refresh(wrap);
+  });
+
+  wrap.addEventListener('change', (e) => {
+    if (!(e.target instanceof HTMLSelectElement)) return;
+    const { dataset, value } = e.target;
+    locations[Number(dataset.i)] =
+      value === 'auto' ? { type: 'auto' } : { type: 'city', name: '' };
+    save(STORAGE_KEYS.WEATHER, locations);
+    renderEditor(wrap);
+  });
+
+  wrap.addEventListener('input', (e) => {
+    if (!(e.target instanceof HTMLInputElement)) return;
+    locations[Number(e.target.dataset.i)].name = e.target.value;
+    save(STORAGE_KEYS.WEATHER, locations);
+  });
+
+  refresh(wrap);
+  setInterval(() => refresh(wrap), REFRESH_INTERVAL_MS);
 }
