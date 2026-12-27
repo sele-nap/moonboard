@@ -33,7 +33,7 @@ function reportTemplate({ city, temperature, weatherCode }: WeatherReport) {
       <span class="weather-icon">${icon}</span>
       <span class="weather-temp">${temperature}°</span>
       <span class="weather-desc">${desc}</span>
-      <span class="weather-location">· ${esc(city)}</span>
+      <span class="weather-location">${esc(city)}</span>
     </div>`;
 }
 

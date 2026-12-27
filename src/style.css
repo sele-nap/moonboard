@@ -421,6 +421,11 @@ select:focus {
   text-transform: capitalize;
 }
 
+#weather .weather-location:not(:empty)::before {
+  content: '·';
+  margin-right: 10px;
+}
+
 #weather .weather-location {
   font-size: 0.7rem;
   color: var(--muted);
