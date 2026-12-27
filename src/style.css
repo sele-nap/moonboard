@@ -344,6 +344,9 @@ select:focus {
 }
 
 #search {
+  position: relative;
+  z-index: 1;
+  display: flex;
   margin-top: 8px;
   pointer-events: auto;
 }
@@ -368,6 +371,75 @@ select:focus {
 
 #search input:focus {
   background: var(--fill-active);
+}
+
+#search kbd {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  padding: 1px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.7rem;
+  pointer-events: none;
+}
+
+#search input:focus ~ kbd,
+#search input:not(:placeholder-shown) ~ kbd {
+  display: none;
+}
+
+@media (hover: none) {
+  #search kbd {
+    display: none;
+  }
+}
+
+#suggestions {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  padding: 4px;
+  background: var(--base);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+#suggestions a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  color: var(--link);
+  font-size: 0.8rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+#suggestions a:hover,
+#suggestions a[aria-selected='true'] {
+  background: var(--fill-hover);
+  color: var(--mauve);
+}
+
+#suggestions a > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#suggestions small {
+  flex-shrink: 0;
+  max-width: 60%;
+  color: var(--muted);
+  font-size: 0.7rem;
 }
 
 #quote {

@@ -68,6 +68,10 @@ let bookmarks = load(
 );
 let editMode = false;
 
+export function getBookmarkLinks(): BookmarkLink[] {
+  return bookmarks.flatMap(({ links }) => links);
+}
+
 function viewTemplate(): string {
   const groups = bookmarks.map(
     ({ title, links }) => `
