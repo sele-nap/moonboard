@@ -6,7 +6,9 @@ A minimal browser startpage built with Vite, TypeScript, and Three.js.
 
 ## Features
 
-- **Three.js background**
+- **Living sky** - colors follow the real sunrise and sunset, with rain, snow and fog when the weather calls for it
+- **Tonight's moon** - real phase, hover it to see when the next full moon is
+- **Focus constellation** - each finished pomodoro lights up a star for the day
 - **Clock & date** - updates every minute
 - **Weather** - auto geolocation or manual city, up to 3 locations
 - **DuckDuckGo search bar** - press `/` to focus, suggests your bookmarks

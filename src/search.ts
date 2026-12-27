@@ -110,7 +110,6 @@ export function initSearch() {
   const update = () => {
     const shortcut = matchShortcut(input.value);
     show([...(shortcut ? [shortcut] : []), ...matchBookmarks(input.value)]);
-    // Enter runs a complete shortcut; anything else stays a normal search.
     if (shortcut?.url) setActive(0);
   };
 
@@ -133,7 +132,6 @@ export function initSearch() {
       suggestions.length > 0
     ) {
       e.preventDefault();
-      // One extra slot stands for "nothing selected".
       const slots = suggestions.length + 1;
       const step = e.key === 'ArrowDown' ? 1 : -1;
       setActive(((active + 1 + step + slots) % slots) - 1);

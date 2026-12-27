@@ -1,3 +1,5 @@
+import { addSession } from './constellation';
+import { moonPath } from './moon';
 import { isRecord, load, save, STORAGE_KEYS } from './storage';
 
 type Mode = 'work' | 'break';
@@ -94,14 +96,6 @@ function icon(name: keyof typeof ICONS): string {
   return `<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">${ICONS[name]}</svg>`;
 }
 
-// Outline of the lit part of the moon, from 0 (new) to 1 (full), lit from the right.
-function moonPath(lit: number): string {
-  const r = MOON_RADIUS;
-  const terminator = r * Math.abs(1 - 2 * lit);
-  const sweep = lit < 0.5 ? 0 : 1;
-  return `M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${terminator} ${r} 0 0 ${sweep} 0 ${-r}`;
-}
-
 function setMinutes(minutes: number) {
   pomoMinutes = Math.min(MAX_MINUTES, Math.max(1, minutes));
   pomoSeconds = pomoMinutes * 60;
@@ -146,7 +140,6 @@ function buildPomodoro(container: HTMLElement) {
   on('.pomo-toggle', 'click', togglePomo);
   on('.pomo-reset', 'click', () => {
     resetPomo();
-    // The reset button is now hidden, so move keyboard focus elsewhere.
     container.querySelector<HTMLElement>('.pomo-toggle')?.focus();
   });
 }
@@ -163,14 +156,12 @@ function renderPomodoro() {
   const idle = !pomoRunning && pomoSeconds === total;
   const isWork = pomoMode === 'work';
 
-  // The moon waxes while focusing and wanes during the break. It is mirrored
-  // while focusing so that both light and shadow move from left to right.
   const progress = 1 - pomoSeconds / total;
   const lit = isWork ? progress : 1 - progress;
   const moon = find<SVGElement>('.pomo-moon');
   moon.style.setProperty('--lit', lit.toFixed(3));
   moon.classList.toggle('pomo-mirrored', isWork);
-  find('.pomo-moon path').setAttribute('d', moonPath(lit));
+  find('.pomo-moon path').setAttribute('d', moonPath(lit, MOON_RADIUS));
 
   find<HTMLElement>('.pomo-duration').hidden = !idle;
   find<HTMLInputElement>('.pomo-input').value = String(pomoMinutes);
@@ -218,6 +209,7 @@ function handleTick() {
   if (!pomoRunning) return;
   pomoSeconds = remainingSeconds();
   if (pomoSeconds === 0) {
+    if (pomoMode === 'work') addSession();
     prepareSession(pomoMode === 'work' ? 'break' : 'work');
     notifySessionReady(pomoMode);
   }

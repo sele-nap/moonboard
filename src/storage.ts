@@ -2,6 +2,8 @@ export const STORAGE_KEYS = {
   BOOKMARKS: 'moonboard-bookmarks',
   WEATHER: 'moonboard-weather',
   POMODORO: 'moonboard-pomodoro',
+  SKY: 'moonboard-sky',
+  SESSIONS: 'moonboard-sessions',
 } as const;
 
 type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

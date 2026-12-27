@@ -16,3 +16,19 @@ export function normalizeUrl(raw: string): string {
   const isLocal = /^(localhost|127\.0\.0\.1)(?=[:/]|$)/i.test(url);
   return `${isLocal ? 'http' : 'https'}://${url}`;
 }
+
+export function everyMinute(callback: () => void) {
+  callback();
+  setTimeout(
+    () => {
+      callback();
+      setInterval(callback, 60_000);
+    },
+    60_000 - (Date.now() % 60_000),
+  );
+}
+
+export function setTooltip(element: HTMLElement, text: string) {
+  element.dataset.tooltip = text;
+  element.setAttribute('aria-label', text);
+}

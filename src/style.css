@@ -1,10 +1,27 @@
+@property --sky-top {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #181826;
+}
+
+@property --sky-bottom {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1e1e2e;
+}
+
 :root {
+  --tone: 0%;
+  transition:
+    --sky-top 2s,
+    --sky-bottom 2s;
+
   --base: #1e1e2e;
   --surface: #313244;
   --text: #cdd6f4;
-  --link: #bac2de;
-  --subtext: #a6adc8;
-  --muted: #7f849c;
+  --link: color-mix(in srgb, #bac2de, #cdd6f4 var(--tone));
+  --subtext: color-mix(in srgb, #a6adc8, #c6cee9 var(--tone));
+  --muted: color-mix(in srgb, #7f849c, #bdc5e0 var(--tone));
   --mauve: #cba6f7;
   --red: #f38ba8;
   --green: #a6e3a1;
@@ -114,6 +131,9 @@ select:focus {
 #bg {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(var(--sky-top), var(--sky-bottom));
   z-index: 0;
 }
 
@@ -130,9 +150,108 @@ select:focus {
   pointer-events: none;
 }
 
-/* Auto margins here and on #quote center the content above the quote. */
-#greeting {
+#hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
   margin-top: auto;
+}
+
+#moon {
+  position: relative;
+  width: clamp(48px, 9vh, 72px);
+  aspect-ratio: 1;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  pointer-events: auto;
+}
+
+#moon svg {
+  display: block;
+  filter: drop-shadow(0 0 10px rgba(203, 166, 247, 0.35));
+}
+
+.moon-shadow {
+  fill: var(--surface);
+}
+
+.moon-light {
+  fill: var(--moon);
+}
+
+.moon-craters {
+  fill: rgba(49, 50, 68, 0.12);
+}
+
+#constellation {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% + 130px);
+  width: min(300px, 50vw - 180px);
+  pointer-events: auto;
+}
+
+#constellation svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+#constellation line {
+  stroke: rgba(203, 166, 247, 0.4);
+  vector-effect: non-scaling-stroke;
+}
+
+#constellation span {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+  border-radius: 50%;
+  background: var(--moon);
+  box-shadow: 0 0 8px 2px rgba(203, 166, 247, 0.6);
+}
+
+#constellation .new {
+  animation: appear 1.5s ease-out;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+#moon:focus-visible,
+#constellation:focus-visible {
+  outline: 2px solid rgba(203, 166, 247, 0.6);
+  outline-offset: 4px;
+}
+
+[data-tooltip]:hover::after,
+[data-tooltip]:focus-visible::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  background: var(--base);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+#greeting {
   font-size: 1.1rem;
   font-weight: 300;
   color: var(--subtext);
@@ -447,7 +566,6 @@ select:focus {
   align-items: flex-end;
   justify-content: center;
   margin-top: auto;
-  /* Room for two lines, so the page doesn't shift when the quote loads. */
   min-height: 3.2em;
   font-size: 0.85rem;
   font-weight: 300;
@@ -604,8 +722,17 @@ select:focus {
     letter-spacing: 2px;
   }
 
-  #greeting {
+  #hero {
+    gap: 10px;
     margin-top: 0;
+  }
+
+  #constellation {
+    left: calc(50% + 85px);
+    width: calc(50vw - 125px);
+  }
+
+  #greeting {
     font-size: 0.9rem;
   }
 
